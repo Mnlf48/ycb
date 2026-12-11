@@ -16,7 +16,7 @@
     '(min-width: 56rem) and (min-height: 38rem), (orientation: portrait) and (min-height: 30rem)'
   );
   const deckViewport = window.matchMedia('(min-width: 52rem) and (min-height: 42rem)');
-  const narrowDeck = window.matchMedia('(width < 52rem)');
+  const narrowDeck = window.matchMedia('(max-width: 51.999rem)');
   let frame;
   let lastStoryProgress;
 
@@ -55,6 +55,13 @@
       const progress = unit((lead - plans.getBoundingClientRect().top) / (lead + travel));
       plans.style.setProperty('--starter-rise', unit(progress / .45).toFixed(4));
       plans.style.setProperty('--pro-rise', unit((progress - .47) / .39).toFixed(4));
+    } else if (narrowDeck.matches) {
+      const stackTop = planStack.getBoundingClientRect().top;
+      planCards.forEach((plan) => {
+        const distance = Math.min(plan.offsetHeight * .6, viewport * .4);
+        const entry = unit((viewport - stackTop - plan.offsetTop) / Math.max(1, distance));
+        plan.style.setProperty('--plan-entrance', (1 - (1 - entry) ** 2).toFixed(4));
+      });
     }
 
     showcase.style.setProperty('--ribbon-offset', (1 - ribbon).toFixed(4));
@@ -105,6 +112,7 @@
       business.style.removeProperty('--business-progress');
       closing.style.removeProperty('--closing-progress');
       footer.style.removeProperty('--footer-progress');
+      planCards.forEach((plan) => plan.style.removeProperty('--plan-entrance'));
       entries.forEach((entry) => {
         entry.style.removeProperty('--stage-shift');
         entry.style.removeProperty('--stage-scale');

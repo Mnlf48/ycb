@@ -142,6 +142,7 @@ document.addEventListener('click', async (event) => {
     if (heroCard.dataset.menuState === 'open') setMenuOpen(false);
     document.dispatchEvent(new Event('site-navigation'));
     contactTrigger = link;
+    resetContactMotion();
     contactDialog.showModal();
     return;
   }
@@ -204,24 +205,45 @@ window.addEventListener('pagehide', () => {
   navWipe.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
 });
 
-contactDialog.querySelector('.contact-dismiss').addEventListener('click', () => contactDialog.close());
-contactDialog.addEventListener('close', () => {
+function resetContactMotion() {
   contactDialog.removeAttribute('data-fading');
   contactConfirmation.textContent = '';
   contactScroll.inert = false;
+}
+
+function dismissContact() {
+  if (contactDialog.hasAttribute('data-fading')) return;
+  if (!menuMotion.matches) {
+    contactDialog.close();
+    return;
+  }
+  contactScroll.inert = true;
+  contactDialog.dataset.fading = 'dismiss';
+}
+
+contactDialog.querySelector('.contact-dismiss').addEventListener('click', dismissContact);
+contactDialog.addEventListener('cancel', (event) => {
+  event.preventDefault();
+  dismissContact();
+});
+contactDialog.addEventListener('close', () => {
+  if (contactDialog.open) return;
+  resetContactMotion();
   contactTrigger?.focus({ preventScroll: true });
 });
 contactConfirmation.addEventListener('animationend', () => {
-  contactDialog.setAttribute('data-fading', '');
+  if (contactDialog.open && !contactDialog.hasAttribute('data-fading')) contactDialog.dataset.fading = 'sent';
 });
 contactDialog.addEventListener('animationend', (event) => {
-  if (event.target === contactDialog && !event.pseudoElement && event.animationName === 'contact-fade') {
+  if (contactDialog.hasAttribute('data-fading') && event.target === contactDialog && !event.pseudoElement &&
+      (event.animationName === 'contact-fade' || event.animationName === 'contact-depart')) {
     contactDialog.close();
   }
 });
 
 contactForm.addEventListener('submit', (event) => {
   event.preventDefault();
+  if (contactDialog.hasAttribute('data-fading')) return;
   contactForm.reset();
   contactScroll.inert = true;
   contactConfirmation.textContent = 'Successfully Sent';

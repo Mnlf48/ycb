@@ -1230,19 +1230,19 @@ html:has([data-nav-floating][data-menu-state="open"] .menu-overlay) { overflow: 
   }
   .plans[data-plans-motion] .plan-card:focus-within { --plan-rise: 1; }
 }
-@media screen and (width < 52rem) and (prefers-reduced-motion: no-preference) {
+@media screen and (max-width: 51.999rem) and (prefers-reduced-motion: no-preference) {
   .plans[data-plans-motion] { min-block-size: calc(100svh + clamp(15rem, 52svh, 28rem)); }
   .plans[data-plans-motion] .plan-starter { --plan-angle: -1.25deg; --plan-tilt: -2deg; }
   .plans[data-plans-motion] .plan-pro { --plan-angle: 1.25deg; --plan-tilt: 2deg; }
-
-  @supports (animation-timeline: view()) {
-    .plans:not([data-plans-motion]) .plan-card {
-      animation: plan-arrive linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 65%;
-    }
-    @keyframes plan-arrive { from { opacity: .8; transform: translateY(.9rem); } }
+  .plans:not([data-plans-motion]) .plan-stack { position: relative; }
+  .plans:not([data-plans-motion]) .plan-card:not(:focus-within) {
+    opacity: calc(.74 + .26 * var(--plan-entrance, 1));
+    transform: translateY(calc(2.5rem * (1 - var(--plan-entrance, 1))));
   }
+}
+@media screen and (max-width: 40rem) and (prefers-reduced-motion: no-preference) {
+  .plans-panel { padding-block: clamp(1.5rem, 3.5svh, 2rem); }
+  .plan-stack { margin-block-start: 1.25rem; }
 }
 @media (max-width: 40rem) {
   .plan-card { grid-template-columns: minmax(0, 1fr); min-block-size: 0; }
@@ -1532,7 +1532,9 @@ html:has(.contact-dialog[open]) { overflow: hidden; }
 }
 .contact-dialog[open][data-fading],
 .contact-dialog[open][data-fading]::backdrop { animation: contact-fade .38s ease-in both; }
+.contact-dialog[open][data-fading="dismiss"] { animation-name: contact-depart; }
 @keyframes contact-fade { to { opacity: 0; } }
+@keyframes contact-depart { to { opacity: 0; transform: translateY(-110%); } }
 
 @media (prefers-reduced-motion: reduce) {
   .contact-confirmation p:not(:empty) { animation: contact-confirmed-still 1s linear both; }
