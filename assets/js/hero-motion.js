@@ -1,9 +1,11 @@
 (() => {
   const hero = document.querySelector('.hero-layout');
   const title = document.querySelector('#hero-title');
+  const description = hero.querySelector('.hero-description');
   const coinLayer = hero.querySelector('.hero-coins');
   const floorRule = hero.querySelector('.hero-links');
   const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
+  const compactCoinView = window.matchMedia('(width < 64rem), (pointer: coarse) and (width < 90rem)');
   const phoneCoinLane = window.matchMedia('(max-width: 47.999rem), (max-width: 63.999rem) and (max-height: 30rem)');
   const scrollKey = 'ycb:refresh-scroll';
   let returnScrollTop;
@@ -182,7 +184,7 @@
 
   const coins = [];
   const STEP = 1 / 120;
-  const limit = 32;
+  let limit = compactCoinView.matches ? 16 : 32;
   let width = 0;
   let floor = 0;
   let letterBounds = [];
@@ -222,7 +224,27 @@
       });
   }
 
+  function syncCoinLimit() {
+    const nextLimit = compactCoinView.matches ? 16 : 32;
+    if (nextLimit === limit) return;
+
+    limit = nextLimit;
+    if (replacementFade) {
+      replacementFade.outgoing.remove();
+      replacementFade.incoming?.style.removeProperty('--coin-fade-opacity');
+      replacementFade = undefined;
+    }
+    for (let i = coins.length - 1; coins.length > limit; i -= 1) {
+      if (coins[i] === grab?.coin) continue;
+      const [removed] = coins.splice(i, 1);
+      removed.element.remove();
+    }
+    nextDrop = elapsed + .24;
+    nextReplacement = elapsed + .95;
+  }
+
   function measure() {
+    syncCoinLimit();
     const bounds = coinLayer.getBoundingClientRect();
     const newFloor = floorRule.getBoundingClientRect().top - bounds.top;
     for (const coin of coins) {
@@ -234,29 +256,40 @@
     }
     width = bounds.width;
     floor = newFloor;
+    burstSize = width < 640 ? 4 : 6;
     measureLetters(bounds);
     render();
   }
 
   function dropCoin(openingBurst) {
-    measureLetters(coinLayer.getBoundingClientRect());
+    const bounds = coinLayer.getBoundingClientRect();
+    measureLetters(bounds);
     const element = document.createElement('span');
     element.className = 'hero-coin';
     element.dataset.coinTone = String(coinSerial % 4);
     coinSerial += 1;
-    element.textContent = 'Y';
+    element.textContent = 'N';
     coinLayer.append(element);
     const radius = element.offsetWidth / 2;
     const x = -radius - width * .015 - 6 - Math.random() * 8;
     const vx = Math.max(-x / .23, width * (openingBurst ? .21 + Math.random() * .29 : .13 + Math.random() * .18));
     const timeToEdge = -x / vx;
+    const tablet = compactCoinView.matches && !phoneCoinLane.matches;
+    const liftTime = timeToEdge + (tablet ? .065 + Math.random() * .045 : .19 + Math.random() * .09);
+    const gravity = coinGravity();
+    let y = floor * ((tablet ? .49 : .16) + Math.random() * .04) + (phoneCoinLane.matches ? radius : 0);
+    if (tablet) {
+      const copyBottom = Math.max(title.getBoundingClientRect().bottom, description.getBoundingClientRect().bottom) - bounds.top;
+      const textClearance = copyBottom + radius + gravity * liftTime ** 2 / 2 + 4;
+      y = Math.min(floor - radius * 2, Math.max(y, Math.min(textClearance, floor * .62)));
+    }
     coins.push({
       element,
       radius,
       x,
-      y: floor * (.16 + Math.random() * .04) + (phoneCoinLane.matches ? radius : 0),
+      y,
       vx,
-      vy: -coinGravity() * (timeToEdge + .19 + Math.random() * .09),
+      vy: -gravity * liftTime,
       angle: Math.random() * Math.PI,
       spin: (Math.random() - .5) * 2.8,
       grounded: false,
@@ -403,19 +436,20 @@
   }
 
   function render() {
-    for (const coin of coins) {
-      const { x, y, radius, angle, element } = coin;
-      element.style.transform = `translate3d(${x - radius}px, ${y - radius}px, 0) rotate(${angle}rad)`;
-    }
     if (replacementFade) {
       const progress = Math.min(1, (elapsed - replacementFade.started) / .58);
       const opacity = progress * progress * (3 - 2 * progress);
       replacementFade.outgoing.style.setProperty('--coin-fade-opacity', String(1 - opacity));
-      replacementFade.incoming.style.setProperty('--coin-fade-opacity', String(opacity));
+      replacementFade.incoming?.style.setProperty('--coin-fade-opacity', String(opacity));
       if (progress === 1) {
         replacementFade.outgoing.remove();
+        if (!replacementFade.incoming) dropCoin(false);
         replacementFade = undefined;
       }
+    }
+    for (const coin of coins) {
+      const { x, y, radius, angle, element } = coin;
+      element.style.transform = `translate3d(${x - radius}px, ${y - radius}px, 0) rotate(${angle}rad)`;
     }
   }
 
@@ -434,7 +468,8 @@
 
     coins.splice(coins.indexOf(outgoing), 1);
     outgoing.element.className = 'hero-coin-fade';
-    const incoming = dropCoin(false);
+    // Compact views fade out the old coin before adding its replacement.
+    const incoming = compactCoinView.matches ? null : dropCoin(false);
     replacementFade = { outgoing: outgoing.element, incoming, started: elapsed };
     nextReplacement = elapsed + .95 + Math.random() * .45;
   }
@@ -446,7 +481,7 @@
     previous = now;
     while (remainder >= STEP) {
       elapsed += STEP;
-      if (elapsed >= nextDrop && coins.length < limit) {
+      if (!replacementFade && elapsed >= nextDrop && coins.length < limit) {
         dropCoin(coins.length < burstSize);
         nextDrop += coins.length < burstSize ? .045 + Math.random() * .065 : .58 + Math.random() * .2;
         if (coins.length === limit) nextReplacement = nextDrop + .8;
@@ -531,9 +566,9 @@
   sizeObserver.observe(hero);
   sizeObserver.observe(coinLayer);
   sizeObserver.observe(floorRule);
+  compactCoinView.addEventListener('change', measure);
   phoneCoinLane.addEventListener('change', measure);
   measure();
-  burstSize = width < 640 ? 4 : 6;
   const visibilityObserver = new IntersectionObserver(([entry]) => {
     heroVisible = entry.isIntersecting;
     if (heroVisible) resumeSimulation();

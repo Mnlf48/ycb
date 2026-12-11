@@ -8,6 +8,11 @@ const coveredContent = heroCard.querySelectorAll('.hero-copy, .hero-links');
 const menuDrawing = heroCard.querySelector('.menu-strokes');
 const menuStroke = menuDrawing.querySelector('path');
 const menuMotion = window.matchMedia('(prefers-reduced-motion: no-preference)');
+const contactDialog = document.querySelector('#contact-dialog');
+const contactForm = contactDialog.querySelector('.contact-form');
+const contactScroll = contactDialog.querySelector('.contact-scroll');
+const contactConfirmation = contactDialog.querySelector('.contact-confirmation p');
+let contactTrigger;
 const menuEdges = [
   (along, inward) => [along, inward],
   (along, inward) => [1 - inward, along],
@@ -127,9 +132,20 @@ menuButton.addEventListener('click', () => {
 });
 
 document.addEventListener('click', async (event) => {
-  const link = event.target.closest('.hero-nav a[href^="#"], .hero-links a[href^="#"], .footer-top[href^="#"]');
+  const link = event.target.closest('[data-contact-dialog], .hero-nav a[href^="#"], .hero-links a[href^="#"], .footer-top[href^="#"]');
   if (!link || event.defaultPrevented || event.button !== 0 ||
       event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+
+  if (link.hasAttribute('data-contact-dialog') && typeof contactDialog.showModal === 'function') {
+    event.preventDefault();
+    if (contactDialog.open) return;
+    if (heroCard.dataset.menuState === 'open') setMenuOpen(false);
+    document.dispatchEvent(new Event('site-navigation'));
+    contactTrigger = link;
+    contactDialog.showModal();
+    return;
+  }
+
   const hash = link.hash;
   const target = document.getElementById(hash.slice(1));
   if (!target) return;
@@ -168,9 +184,10 @@ document.addEventListener('click', async (event) => {
       if (offset < 0) window.scrollBy({ top: offset, behavior: 'instant' });
       syncNavbar(true);
     }
-    const heading = target.querySelector('h1, h2') ?? target.closest('section')?.querySelector('h2') ?? target;
-    heading.setAttribute('tabindex', '-1');
-    heading.focus({ preventScroll: true });
+    const focusTarget = target.matches('a[href]') ? target
+      : target.querySelector('h1, h2') ?? target.closest('section')?.querySelector('h2') ?? target;
+    if (focusTarget.tabIndex < 0) focusTarget.tabIndex = -1;
+    focusTarget.focus({ preventScroll: true });
     await navWipe.animate(
       [{ transform: 'translateY(0)' }, { transform: 'translateY(101%)' }],
       { duration: 480, easing: 'cubic-bezier(.72, 0, .2, 1)', fill: 'both' }
@@ -187,6 +204,29 @@ window.addEventListener('pagehide', () => {
   navWipe.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
 });
 
+contactDialog.querySelector('.contact-dismiss').addEventListener('click', () => contactDialog.close());
+contactDialog.addEventListener('close', () => {
+  contactDialog.removeAttribute('data-fading');
+  contactConfirmation.textContent = '';
+  contactScroll.inert = false;
+  contactTrigger?.focus({ preventScroll: true });
+});
+contactConfirmation.addEventListener('animationend', () => {
+  contactDialog.setAttribute('data-fading', '');
+});
+contactDialog.addEventListener('animationend', (event) => {
+  if (event.target === contactDialog && !event.pseudoElement && event.animationName === 'contact-fade') {
+    contactDialog.close();
+  }
+});
+
+contactForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  contactForm.reset();
+  contactScroll.inert = true;
+  contactConfirmation.textContent = 'Successfully Sent';
+});
+
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && heroCard.dataset.menuState === 'open') {
     setMenuOpen(false);
@@ -194,17 +234,120 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-const inquiryTopics = document.querySelector('.inquiry-topics');
-const inquiryEmail = document.querySelector('.inquiry-email');
-const inquiryMailto = inquiryEmail.getAttribute('href').split('?')[0];
+const photoFlow = document.querySelector('.showcase-flow');
+const photoToggles = photoFlow.querySelectorAll('.showcase-photo-toggle');
+const fineHover = window.matchMedia('(hover: hover) and (pointer: fine)');
 
-function updateInquiryEmail() {
-  const topic = inquiryTopics.querySelector('input:checked').value;
-  const subject = encodeURIComponent(`NextUp inquiry - ${topic}`);
-  inquiryEmail.href = `${inquiryMailto}?subject=${subject}`;
-}
+photoFlow.addEventListener('pointerdown', (event) => {
+  if (event.pointerType === 'touch') photoFlow.dataset.photoInput = 'touch';
+}, { passive: true });
+photoFlow.addEventListener('pointermove', (event) => {
+  if (event.pointerType === 'mouse' && photoFlow.dataset.photoInput !== 'mouse') {
+    photoFlow.dataset.photoInput = 'mouse';
+  }
+}, { passive: true });
 
-inquiryTopics.addEventListener('change', updateInquiryEmail);
-window.addEventListener('pageshow', updateInquiryEmail);
-updateInquiryEmail();
-inquiryTopics.hidden = false;
+photoToggles.forEach((toggle) => {
+  toggle.hidden = false;
+  toggle.addEventListener('click', (event) => {
+    if (fineHover.matches && event.detail > 0 && event.pointerType !== 'touch') return;
+
+    const open = toggle.getAttribute('aria-pressed') === 'false';
+    photoToggles.forEach((button) => {
+      const selected = button === toggle && open;
+      button.setAttribute('aria-pressed', String(selected));
+      button.querySelector('.showcase-photo-label').textContent = selected ? 'Show illustration' : 'View photo';
+      button.closest('.showcase-stage').toggleAttribute('data-photo-open', selected);
+    });
+  });
+});
+
+(() => {
+  const wheelMotion = window.matchMedia('(any-pointer: fine) and (prefers-reduced-motion: no-preference)');
+  const page = document.scrollingElement;
+  let frame;
+  let target;
+  let lastPosition;
+  let lastTime;
+
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  const pageScrollBlocked = () => contactDialog.open || heroCard.dataset.menuState === 'open' || !navWipe.hidden;
+
+  function stopWheelScroll() {
+    cancelAnimationFrame(frame);
+    frame = undefined;
+  }
+
+  function scrollFrame(now) {
+    frame = undefined;
+    const top = page.scrollTop;
+    if (Math.abs(top - lastPosition) > 1 || pageScrollBlocked()) return;
+
+    const distance = target - top;
+    const blend = 1 - Math.exp(-clamp(now - lastTime, 0, 48) / 85);
+    const step = Math.sign(distance) * Math.min(Math.abs(distance), Math.max(1, Math.abs(distance) * blend));
+    page.scrollTo({ top: top + step, behavior: 'instant' });
+    lastPosition = page.scrollTop;
+    lastTime = now;
+    if (Math.abs(target - lastPosition) > 1) frame = requestAnimationFrame(scrollFrame);
+  }
+
+  function wheelScrollsInside(event) {
+    for (const element of event.composedPath()) {
+      if (element === page || element === document.body) break;
+      if (element instanceof Element && element.scrollHeight > element.clientHeight &&
+          /^(auto|scroll|overlay)$/.test(getComputedStyle(element).overflowY)) return true;
+    }
+    return false;
+  }
+
+  function onPageWheel(event) {
+    const mode = event.deltaMode;
+    const { deltaX, deltaY } = event;
+    // Leave precise deltas and page-sized wheel gestures with the browser.
+    const wheelStep = mode === WheelEvent.DOM_DELTA_LINE ||
+      (mode === WheelEvent.DOM_DELTA_PIXEL && Math.abs(deltaY) >= 60 && Number.isInteger(deltaY));
+    if (!wheelStep || !deltaY || deltaX || !event.cancelable || event.defaultPrevented ||
+        event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+        pageScrollBlocked() || wheelScrollsInside(event)) {
+      stopWheelScroll();
+      return;
+    }
+
+    const top = page.scrollTop;
+    const maxPending = page.clientHeight * .5;
+    const distance = deltaY * (mode === WheelEvent.DOM_DELTA_LINE ? 16 : 1) * .82;
+    const continuing = frame !== undefined && Math.abs(top - lastPosition) <= 1 && (target - top) * deltaY > 0;
+    const start = continuing ? target : top;
+    const pending = clamp(start + distance - top, -maxPending, maxPending);
+    target = clamp(top + pending, 0, page.scrollHeight - page.clientHeight);
+    if (target === top) {
+      stopWheelScroll();
+      return;
+    }
+
+    event.preventDefault();
+    lastPosition = top;
+    if (frame === undefined) {
+      lastTime = performance.now();
+      frame = requestAnimationFrame(scrollFrame);
+    }
+  }
+
+  function syncWheelMotion() {
+    if (wheelMotion.matches) {
+      window.addEventListener('wheel', onPageWheel, { passive: false });
+    } else {
+      window.removeEventListener('wheel', onPageWheel);
+      stopWheelScroll();
+    }
+  }
+
+  document.addEventListener('site-navigation', stopWheelScroll);
+  window.addEventListener('pointerdown', stopWheelScroll, { passive: true });
+  window.addEventListener('keydown', stopWheelScroll);
+  window.addEventListener('resize', stopWheelScroll);
+  window.addEventListener('pagehide', stopWheelScroll);
+  wheelMotion.addEventListener('change', syncWheelMotion);
+  syncWheelMotion();
+})();

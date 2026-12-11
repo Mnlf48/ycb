@@ -6,6 +6,9 @@
   const business = document.querySelector('.business-panel');
   const plans = document.querySelector('.plans');
   const plansPanel = plans.querySelector('.plans-panel');
+  const plansHeading = plansPanel.querySelector('.plans-heading');
+  const planStack = plansPanel.querySelector('.plan-stack');
+  const planCards = [...planStack.children];
   const closing = document.querySelector('.closing-panel');
   const footer = document.querySelector('.footer-panel');
   const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
@@ -13,6 +16,7 @@
     '(min-width: 56rem) and (min-height: 38rem), (orientation: portrait) and (min-height: 30rem)'
   );
   const deckViewport = window.matchMedia('(min-width: 52rem) and (min-height: 42rem)');
+  const narrowDeck = window.matchMedia('(width < 52rem)');
   let frame;
   let lastStoryProgress;
 
@@ -45,7 +49,7 @@
       lastStoryProgress = progress;
     }
 
-    if (deckViewport.matches) {
+    if (plans.hasAttribute('data-plans-motion')) {
       const lead = viewport * .45;
       const travel = Math.max(1, plans.offsetHeight - plansPanel.offsetHeight);
       const progress = unit((lead - plans.getBoundingClientRect().top) / (lead + travel));
@@ -68,10 +72,26 @@
     if (motion.matches && frame === undefined) frame = requestAnimationFrame(update);
   }
 
+  function syncPlanMotion() {
+    let stackPlans = deckViewport.matches;
+    if (motion.matches && narrowDeck.matches) {
+      const panel = getComputedStyle(plansPanel);
+      const section = getComputedStyle(plans);
+      const spacing = [panel.paddingBlockStart, panel.paddingBlockEnd, section.paddingBlockStart,
+        section.paddingBlockEnd, getComputedStyle(planStack).marginBlockStart];
+      const tallestCard = Math.max(...planCards.map((plan) => plan.offsetHeight));
+      const requiredHeight = plansHeading.offsetHeight + tallestCard
+        + spacing.reduce((total, value) => total + parseFloat(value), 0);
+      // Leave room for the tilted card corners inside the sticky panel.
+      stackPlans = requiredHeight + 12 <= document.documentElement.clientHeight;
+    }
+    plans.toggleAttribute('data-plans-motion', motion.matches && stackPlans);
+  }
+
   function syncPreference() {
     const pinStory = motion.matches && storyViewport.matches;
     story.toggleAttribute('data-story-motion', pinStory);
-    plans.toggleAttribute('data-plans-motion', motion.matches && deckViewport.matches);
+    syncPlanMotion();
     if (!motion.matches) {
       lastStoryProgress = undefined;
       story.style.removeProperty('--story-progress');
@@ -93,10 +113,20 @@
   }
 
   window.addEventListener('scroll', requestUpdate, { passive: true });
-  window.addEventListener('resize', requestUpdate);
+  window.addEventListener('resize', () => {
+    syncPlanMotion();
+    requestUpdate();
+  });
   business.addEventListener('toggle', requestUpdate, { capture: true });
   motion.addEventListener('change', syncPreference);
   storyViewport.addEventListener('change', syncPreference);
   deckViewport.addEventListener('change', syncPreference);
   syncPreference();
+
+  const planResize = new ResizeObserver(() => {
+    syncPlanMotion();
+    requestUpdate();
+  });
+  planResize.observe(plansHeading);
+  planCards.forEach((plan) => planResize.observe(plan));
 })();
