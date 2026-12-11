@@ -1596,14 +1596,6 @@ html:has(.contact-dialog[open]) { overflow: hidden; }
     font-size: clamp(.86rem, 1.8vw, 1rem);
   }
   .menu-ready[data-menu-state="open"] { z-index: 2; }
-  .menu-ready .menu-overlay { position: fixed; inset: var(--hero-frame); }
-  .menu-ready[data-menu-state="open"] .hero-nav { min-block-size: var(--nav-space, 44px); }
-  [data-menu-state="open"]:not([data-nav-floating]) .nav-row {
-    position: fixed;
-    z-index: 2;
-    inset: var(--hero-frame) var(--hero-frame) auto;
-    padding: .42rem var(--hero-inset);
-  }
   html:has(.menu-ready[data-menu-state="open"] .menu-overlay) { overflow: hidden; }
   :is(#nextup, #how-it-works, #business, #plans, #contact) {
     scroll-margin-block-start: calc(var(--edge) + 3.5rem);
@@ -1619,9 +1611,15 @@ html:has(.contact-dialog[open]) { overflow: hidden; }
 }
 
 @media (max-width: 47.999rem), (max-width: 63.999rem) and (max-height: 30rem) {
+  .hero {
+    margin-inline: 0;
+    padding: var(--hero-frame);
+    background-color: var(--white);
+  }
   .hero-layout {
     --phone-coin-size: clamp(2.4rem, min(13vw, 11svh), 3.75rem);
     --phone-coin-lane: calc(4.1 * var(--phone-coin-size));
+    min-block-size: calc(100dvh - 2 * var(--hero-frame));
   }
   .hero-copy { padding-block-end: var(--phone-coin-lane); }
   .hero-base {
@@ -1635,6 +1633,19 @@ html:has(.contact-dialog[open]) { overflow: hidden; }
     inset: auto calc(-1 * var(--hero-inset)) 100%;
     block-size: var(--phone-coin-lane);
     border-radius: 0;
+  }
+}
+
+@media (max-width: 47.999rem) and (max-height: 46rem) {
+  .hero-layout { gap: .75rem; padding-block: .8rem; }
+  .hero-copy { margin-block-start: clamp(.5rem, 2svh, 1rem); }
+}
+
+@media (max-width: 63.999rem) and (max-height: 30rem) {
+  .menu-ready .menu-card { align-items: start; }
+  .menu-ready .site-menu {
+    max-block-size: calc(100dvh - 2 * var(--hero-frame) - 6.5rem);
+    overflow-y: auto;
   }
 }
 

@@ -128,7 +128,13 @@ menuMotion.addEventListener('change', () => {
 });
 
 menuButton.addEventListener('click', () => {
-  setMenuOpen(heroCard.dataset.menuState !== 'open');
+  const opening = heroCard.dataset.menuState !== 'open';
+  if (opening && window.scrollY > 0 && !heroCard.hasAttribute('data-nav-floating') &&
+      window.matchMedia('(width < 64rem)').matches) {
+    // Keep the hero frame and its close button visible when the page is slightly scrolled.
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+  setMenuOpen(opening);
 });
 
 document.addEventListener('click', async (event) => {
